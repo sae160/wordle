@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wordle</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #121213;
+    color: #fff;
+    font-family: 'Segoe UI', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+
+  header {
+    width: 100%;
+    max-width: 500px;
+    border-bottom: 1px solid #3a3a3c;
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  header h1 { font-size: 1.5rem; letter-spacing: 4px; font-weight: 700; }
+
+  #stats-btn {
+    background: none;
+    border: 1px solid #818384;
+    color: #fff;
+    border-radius: 4px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  #stats-btn:hover { background: #3a3a3c; }
+
+  #board {
+    display: grid;
+    grid-template-rows: repeat(6, 1fr);
+    gap: 5px;
+    padding: 20px 0 10px;
+    height: 380px;
+    width: 310px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+  }
+
+  .tile {
+    width: 100%;
+    aspect-ratio: 1;
+    border: 2px solid #3a3a3c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    transition: border-color 0.05s;
+    position: relative;
+    perspective: 250px;
+  }
+
+  .tile.filled { border-color: #565758; }
+
+  .tile.flip { animation: flip 0.5s ease forwards; }
+  .tile.flip:nth-child(1) { animation-delay: 0.0s; }
+  .tile.flip:nth-child(2) { animation-delay: 0.1s; }
+  .tile.flip:nth-child(3) { animation-delay: 0.2s; }
+  .tile.flip:nth-child(4) { animation-delay: 0.3s; }
+  .tile.flip:nth-child(5) { animation-delay: 0.4s; }
+
+  @keyframes flip {
+    0%   { transform: rotateX(0); }
+    50%  { transform: rotateX(-90deg); }
+    100% { transform: rotateX(0); }
+  }
+
+  .tile.shake { animation: shake 0.4s ease; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20%     { transform: translateX(-6px); }
+    40%     { transform: translateX(6px); }
+    60%     { transform: translateX(-4px); }
+    80%     { transform: translateX(4px); }
+  }
+
+  .tile.pop { animation: pop 0.1s ease; }
+  @keyframes pop {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.12); }
+    100% { transform: scale(1); }
+  }
+
+  .tile.green  { background: #538d4e; border-color: #538d4e; }
+  .tile.yellow { background: #b59f3b; border-color: #b59f3b; }
+  .tile.gray   { background: #3a3a3c; border-color: #3a3a3c; }
+
+  #keyboard {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 0 20px;
+  }
+
+  .kb-row { display: flex; gap: 6px; justify-content: center; }
+
+  .key {
+    height: 56px;
+    min-width: 43px;
+    padding: 0 4px;
+    border: none;
+    border-radius: 4px;
+    background: #818384;
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: background 0.15s;
+  }
+  .key.wide { min-width: 66px; font-size: 0.75rem; }
+  .key:hover { filter: brightness(1.15); }
+  .key.green  { background: #538d4e; }
+  .key.yellow { background: #b59f3b; }
+  .key.gray   { background: #3a3a3c; }
+
+  #message {
+    min-height: 32px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    letter-spacing: 1px;
+    padding: 4px 14px;
+    border-radius: 4px;
+    background: transparent;
+    text-align: center;
+  }
+  #message.visible { background: #fff; color: #121213; }
+
+  /* Stats modal */
+  #modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+  #modal-overlay.open { display: flex; }
+
+  #modal {
+    background: #1a1a1b;
+    border: 1px solid #3a3a3c;
+    border-radius: 8px;
+    padding: 24px 32px;
+    max-width: 380px;
+    width: 90%;
+    text-align: center;
+  }
+
+  #modal h2 { letter-spacing: 4px; margin-bottom: 20px; font-size: 1rem; }
+
+  .stat-grid {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  .stat-box { display: flex; flex-direction: column; align-items: center; }
+  .stat-box .num { font-size: 2rem; font-weight: 700; }
+  .stat-box .lbl { font-size: 0.7rem; color: #818384; }
+
+  .dist-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: 0.85rem;
+  }
+  .dist-bar {
+    background: #538d4e;
+    min-width: 18px;
+    padding: 2px 6px;
+    border-radius: 2px;
+    text-align: right;
+    font-weight: 700;
+    transition: width 0.3s;
+  }
+
+  #new-game-btn {
+    margin-top: 20px;
+    padding: 10px 28px;
+    background: #538d4e;
+    border: none;
+    border-radius: 4px;
+    color: #fff;
+    font-weight: 700;
+    font-size: 1rem;
+    cursor: pointer;
+    letter-spacing: 2px;
+  }
+  #new-game-btn:hover { background: #6aaf64; }
+
+  #modal-close {
+    float: right;
+    background: none;
+    border: none;
+    color: #818384;
+    font-size: 1.2rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span></span>
+  <h1>WORDLE</h1>
+  <button id="stats-btn">STATS</button>
+</header>
+
+<div id="message"></div>
+<div id="board"></div>
+<div id="keyboard"></div>
+
+<div id="modal-overlay">
+  <div id="modal">
+    <button id="modal-close">✕</button>
+    <h2>STATISTICS</h2>
+    <div class="stat-grid" id="stat-grid"></div>
+    <div id="dist"></div>
+    <button id="new-game-btn">NEW GAME</button>
+  </div>
+</div>
+
+<script>
+const WORDS = [
+  "apple","brave","chess","crisp","drive","eagle","flame","grace","heart",
+  "inlet","joker","knack","lunar","maple","nerve","ocean","piano","queen",
+  "river","shore","tiger","umbra","viola","wheat","yacht","zebra","abide",
+  "blaze","daunt","elbow","froth","gloom","haste","ivory","joust","kneel",
+  "latch","mirth","notch","optic","plumb","quart","raven","snare","trout",
+  "vapor","whirl","yearn","algae","batch","cleft","ember","flint","gruel",
+  "haven","jumpy","knave","ledge","moult","nymph","ovoid","perch","query",
+  "ridge","spire","thane","untie","verge","whelp","xenon","yodel","zesty",
+  "alpha","broil","chasm","dowry","expel","fleck","guile","hyena","index",
+  "jaunt","karma","lapel","mound","naive","onset","prism","quota","realm",
+  "salve","taboo","unify","vouch","waltz","annex","blunt","civil","depot",
+  "enact","first","glint","hound","imply","jiffy","kiosk","leapt","noter",
+  "paint","quill","roust","snout","trove","vicar","woken","axiom","brash",
+  "cache","denim","ether","finch","groan","hinge","inset","knelt","lumpy",
+  "milky","nurse","occur","prose","qualm","raspy","smelt","toxin","ultra",
+  "venom","winch","awful","bloat","cloak","digit","ethic","fizzy","gauze",
+  "hippo","irony","jumbo","knobs","lithe","murky","nudge","ovary","pleat",
+  "quirk","repay","stomp","tabby","unwed","vigil","wrath","yucky","aglow",
+  "below","catch","equip","faith","gripe","hover","jazzy","lusty","manor",
+  "naked","fresh","steak","bound","cloud","fancy","scorn","knack","blend",
+  "clamp","drone","epoch","frisk","graft","haven","inlet","joust","kneel",
+];
+
+const VALID = new Set(WORDS.map(w => w.toLowerCase()));
+
+let answer, guesses, currentRow, currentCol, gameOver;
+
+function loadStats() {
+  try { return JSON.parse(localStorage.getItem('wStats') || 'null'); } catch { return null; }
+}
+function defaultStats() {
+  return { played:0, wins:0, streak:0, best:0, dist:{1:0,2:0,3:0,4:0,5:0,6:0} };
+}
+function saveStats(s) {
+  localStorage.setItem('wStats', JSON.stringify(s));
+}
+
+function initGame() {
+  answer = WORDS[Math.floor(Math.random() * WORDS.length)].toLowerCase();
+  guesses = [];
+  currentRow = 0;
+  currentCol = 0;
+  gameOver = false;
+  buildBoard();
+  buildKeyboard();
+  showMessage('');
+}
+
+function buildBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  for (let r = 0; r < 6; r++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.id = 'row-' + r;
+    for (let c = 0; c < 5; c++) {
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      tile.id = `tile-${r}-${c}`;
+      row.appendChild(tile);
+    }
+    board.appendChild(row);
+  }
+}
+
+const KB_ROWS = ['qwertyuiop', 'asdfghjkl', '↵zxcvbnm⌫'];
+function buildKeyboard() {
+  const kb = document.getElementById('keyboard');
+  kb.innerHTML = '';
+  for (const rowStr of KB_ROWS) {
+    const row = document.createElement('div');
+    row.className = 'kb-row';
+    for (const ch of rowStr) {
+      const btn = document.createElement('button');
+      btn.className = 'key' + (ch === '↵' || ch === '⌫' ? ' wide' : '');
+      btn.textContent = ch === '↵' ? 'ENTER' : ch === '⌫' ? '⌫' : ch;
+      btn.dataset.key = ch;
+      btn.id = 'key-' + ch;
+      btn.addEventListener('click', () => handleKey(ch));
+      row.appendChild(btn);
+    }
+    kb.appendChild(row);
+  }
+}
+
+function getTile(r, c) { return document.getElementById(`tile-${r}-${c}`); }
+function getKey(ch) { return document.getElementById('key-' + ch); }
+
+function handleKey(key) {
+  if (gameOver) return;
+  if (key === '⌫' || key === 'Backspace') {
+    if (currentCol > 0) {
+      currentCol--;
+      const t = getTile(currentRow, currentCol);
+      t.textContent = '';
+      t.classList.remove('filled');
+    }
+  } else if (key === '↵' || key === 'Enter') {
+    submitGuess();
+  } else if (/^[a-z]$/i.test(key) && currentCol < 5) {
+    const t = getTile(currentRow, currentCol);
+    t.textContent = key.toLowerCase();
+    t.classList.add('filled', 'pop');
+    setTimeout(() => t.classList.remove('pop'), 100);
+    currentCol++;
+  }
+}
+
+function submitGuess() {
+  if (currentCol < 5) {
+    shakeRow(currentRow);
+    showMessage('Not enough letters');
+    return;
+  }
+  const guess = Array.from({length:5}, (_,i) => getTile(currentRow,i).textContent).join('');
+  if (!VALID.has(guess)) {
+    shakeRow(currentRow);
+    showMessage('Not in word list');
+    return;
+  }
+
+  const score = scoreGuess(guess, answer);
+  guesses.push(guess);
+  revealRow(currentRow, guess, score, () => {
+    updateKeyboard(guess, score);
+    if (guess === answer) {
+      endGame(true, guesses.length);
+    } else if (currentRow >= 5) {
+      endGame(false, 0);
+    }
+  });
+  currentRow++;
+  currentCol = 0;
+}
+
+function scoreGuess(guess, answer) {
+  const result = Array(5).fill('gray');
+  const ans = answer.split('');
+  // greens
+  for (let i = 0; i < 5; i++) {
+    if (guess[i] === ans[i]) { result[i] = 'green'; ans[i] = null; }
+  }
+  // yellows
+  for (let i = 0; i < 5; i++) {
+    if (result[i] === 'green') continue;
+    const idx = ans.indexOf(guess[i]);
+    if (idx !== -1) { result[i] = 'yellow'; ans[idx] = null; }
+  }
+  return result;
+}
+
+function revealRow(row, guess, score, onDone) {
+  for (let c = 0; c < 5; c++) {
+    const t = getTile(row, c);
+    const delay = c * 100;
+    setTimeout(() => {
+      t.classList.add('flip');
+      setTimeout(() => t.classList.add(score[c]), delay + 250);
+    }, delay);
+  }
+  setTimeout(onDone, 5 * 100 + 300);
+}
+
+function updateKeyboard(guess, score) {
+  const priority = { green:3, yellow:2, gray:1, '':0 };
+  for (let i = 0; i < 5; i++) {
+    const k = getKey(guess[i]);
+    if (!k) continue;
+    const cur = [...k.classList].find(c => ['green','yellow','gray'].includes(c)) || '';
+    if ((priority[score[i]] || 0) > (priority[cur] || 0)) {
+      k.classList.remove('green','yellow','gray');
+      k.classList.add(score[i]);
+    }
+  }
+}
+
+function shakeRow(row) {
+  const r = document.getElementById('row-' + row);
+  r.classList.add('shake');
+  setTimeout(() => r.classList.remove('shake'), 400);
+}
+
+function showMessage(msg, duration = 1800) {
+  const el = document.getElementById('message');
+  el.textContent = msg;
+  if (msg) {
+    el.classList.add('visible');
+    if (duration > 0) setTimeout(() => { el.classList.remove('visible'); el.textContent = ''; }, duration);
+  } else {
+    el.classList.remove('visible');
+  }
+}
+
+function endGame(won, guessCount) {
+  gameOver = true;
+  const stats = loadStats() || defaultStats();
+  stats.played++;
+  if (won) {
+    stats.wins++;
+    stats.streak++;
+    stats.best = Math.max(stats.best, stats.streak);
+    stats.dist[guessCount] = (stats.dist[guessCount] || 0) + 1;
+    const msgs = ['Genius!','Magnificent!','Impressive!','Splendid!','Great!','Phew!'];
+    showMessage(msgs[guessCount - 1] || 'Nice!', 0);
+  } else {
+    stats.streak = 0;
+    showMessage(answer.toUpperCase(), 0);
+  }
+  saveStats(stats);
+  setTimeout(() => openStats(), 1800);
+}
+
+function openStats() {
+  const stats = loadStats() || defaultStats();
+  const winRate = stats.played ? Math.round(stats.wins * 100 / stats.played) : 0;
+  document.getElementById('stat-grid').innerHTML = `
+    <div class="stat-box"><div class="num">${stats.played}</div><div class="lbl">Played</div></div>
+    <div class="stat-box"><div class="num">${winRate}</div><div class="lbl">Win %</div></div>
+    <div class="stat-box"><div class="num">${stats.streak}</div><div class="lbl">Streak</div></div>
+    <div class="stat-box"><div class="num">${stats.best}</div><div class="lbl">Best</div></div>
+  `;
+  const maxVal = Math.max(...Object.values(stats.dist), 1);
+  const dist = document.getElementById('dist');
+  dist.innerHTML = '';
+  for (let i = 1; i <= 6; i++) {
+    const count = stats.dist[i] || 0;
+    const pct = Math.max(8, Math.round(count * 100 / maxVal));
+    dist.innerHTML += `
+      <div class="dist-row">
+        <span style="width:12px;text-align:right">${i}</span>
+        <div class="dist-bar" style="width:${pct}%">${count}</div>
+      </div>`;
+  }
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+document.getElementById('stats-btn').addEventListener('click', openStats);
+document.getElementById('modal-close').addEventListener('click', () => {
+  document.getElementById('modal-overlay').classList.remove('open');
+});
+document.getElementById('new-game-btn').addEventListener('click', () => {
+  document.getElementById('modal-overlay').classList.remove('open');
+  initGame();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  handleKey(e.key);
+});
+
+initGame();
+</script>
+</body>
+</html>
